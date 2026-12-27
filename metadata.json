@@ -1,0 +1,6 @@
+{
+  "name": "Cloud AI",
+  "description": "Fast, private web search powered by live web indexing and intelligent answers, instant utilities, voice and visual search, and multi-turn AI Mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and search preferences stored per authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private verified user email address.",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "defaultEngine": {
+          "type": "string",
+          "enum": ["gemini", "web"],
+          "description": "Preferred default search engine mode.",
+          "maxLength": 16
+        },
+        "defaultRegion": {
+          "type": "string",
+          "description": "Preferred search region label.",
+          "maxLength": 64
+        },
+        "safeSearch": {
+          "type": "boolean",
+          "description": "Whether Safe Search filtering is enabled."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Preferred UI theme.",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "defaultEngine",
+        "defaultRegion",
+        "safeSearch",
+        "theme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved web search result bookmark owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bookmark owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the bookmarked page.",
+          "maxLength": 300
+        },
+        "url": {
+          "type": "string",
+          "description": "HTTP or HTTPS destination URL.",
+          "maxLength": 1000
+        },
+        "domain": {
+          "type": "string",
+          "description": "Clean domain name of the bookmark.",
+          "maxLength": 200
+        },
+        "snippet": {
+          "type": "string",
+          "description": "Short excerpt of the bookmarked page.",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bookmark was saved."
+        }
+      },
+      "required": ["ownerId", "title", "url", "domain", "snippet", "createdAt"]
+    },
+    "SavedSearch": {
+      "title": "SavedSearch",
+      "description": "Saved search query and brief AI summary in the user account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the search owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "query": {
+          "type": "string",
+          "description": "Search query entered by the user.",
+          "maxLength": 300
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["gemini", "web", "images", "news", "places"],
+          "description": "Search mode used for the query.",
+          "maxLength": 16
+        },
+        "summary": {
+          "type": "string",
+          "description": "Brief answer summary saved with the query.",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the search was recorded."
+        }
+      },
+      "required": ["ownerId", "query", "mode", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and search preferences (isolated per owner UID)."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Saved web result bookmarks belonging to the parent user."
+    },
+    "/users/{userId}/searches/{searchId}": {
+      "schema": { "$ref": "#/entities/SavedSearch" },
+      "description": "Saved search queries and AI summaries belonging to the parent user."
+    }
+  }
+}

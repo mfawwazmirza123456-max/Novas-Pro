@@ -1,0 +1,176 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHttpUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 1000 && url.matches('^https?://.+');
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 120 &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 200 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.defaultEngine is string &&
+        data.defaultEngine in ['gemini', 'web'] &&
+        data.defaultRegion is string &&
+        data.defaultRegion.size() >= 1 &&
+        data.defaultRegion.size() <= 64 &&
+        data.safeSearch is bool &&
+        data.theme is string &&
+        data.theme in ['light', 'dark'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 300 &&
+        isValidHttpUrl(data.url) &&
+        data.domain is string &&
+        data.domain.size() >= 1 &&
+        data.domain.size() <= 200 &&
+        data.snippet is string &&
+        data.snippet.size() <= 600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedSearch(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.query is string &&
+        data.query.size() >= 1 &&
+        data.query.size() <= 300 &&
+        data.mode is string &&
+        data.mode in ['gemini', 'web', 'images', 'news', 'places'] &&
+        data.summary is string &&
+        data.summary.size() <= 1500 &&
+        data.createdAt is timestamp;
+    }
+
+    // Private User Profile & Search Preferences (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'displayName', 'email', 'defaultEngine',
+          'defaultRegion', 'safeSearch', 'theme', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'photoURL', 'defaultEngine',
+          'defaultRegion', 'safeSearch', 'theme', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'defaultEngine',
+            'defaultRegion', 'safeSearch', 'theme', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isVerified() && isValidId(userId) && isOwner(userId);
+
+      // Saved Bookmarks subcollection (Master Gate checks parent profile exists)
+      match /bookmarks/{bookmarkId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(bookmarkId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'url', 'domain', 'snippet', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'url', 'domain', 'snippet', 'createdAt']) &&
+          isValidBookmark(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isVerified() && isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+      }
+
+      // Saved Searches subcollection (Master Gate checks parent profile exists)
+      match /searches/{searchId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(searchId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(searchId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['ownerId', 'query', 'mode', 'summary', 'createdAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'query', 'mode', 'summary', 'createdAt']) &&
+          isValidSavedSearch(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isVerified() && isValidId(userId) && isValidId(searchId) && isOwner(userId);
+      }
+    }
+  }
+}
